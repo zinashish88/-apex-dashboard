@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>APEX Dashboard</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<style>
+  :root{
+    --bg:#0a0a0c;
+    --card:#131316;
+    --border:#232327;
+    --text:#f2f2f4;
+    --muted:#8a8a92;
+    --blue:#4f8cff;
+    --purple:#a76bff;
+    --red:#ff5c6a;
+    --green:#3ddc84;
+    --orange:#ffb24d;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0;
+    background:var(--bg);
+    color:var(--text);
+    font-family:'Segoe UI', system-ui, -apple-system, sans-serif;
+    padding:28px 24px 40px;
+  }
+  .header{
+    display:flex;
+    align-items:baseline;
+    justify-content:space-between;
+    margin-bottom:24px;
+  }
+  .header h1{
+    font-size:20px;
+    font-weight:700;
+    margin:0;
+    letter-spacing:-0.01em;
+  }
+  .header span{
+    color:var(--muted);
+    font-size:12px;
+  }
+  .rings-row{
+    display:grid;
+    grid-template-columns:repeat(4,1fr);
+    gap:16px;
+    margin-bottom:20px;
+  }
+  .ring-card{
+    background:var(--card);
+    border:1px solid var(--border);
+    border-radius:16px;
+    padding:18px 12px 14px;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    gap:10px;
+  }
+  .ring-wrap{
+    position:relative;
+    width:118px;
+    height:118px;
+  }
+  .ring-wrap canvas{
+    width:118px!important;
+    height:118px!important;
+  }
+  .ring-center{
+    position:absolute;
+    inset:0;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+  }
+  .ring-center .val{
+    font-size:22px;
+    font-weight:700;
+  }
+  .ring-label{
+    color:var(--muted);
+    font-size:12px;
+    text-transform:uppercase;
+    letter-spacing:0.04em;
+  }
+  .charts-row{
+    display:grid;
+    grid-template-columns:1.2fr 1fr;
+    gap:16px;
+    margin-bottom:16px;
+  }
+  .card{
+    background:var(--card);
+    border:1px solid var(--border);
+    border-radius:16px;
+    padding:16px;
+  }
+  .card h3{
+    margin:0 0 12px;
+    font-size:13px;
+    font-weight:600;
+    color:var(--muted);
+    text-transform:uppercase;
+    letter-spacing:0.04em;
+  }
+  .card .chart-box{
+    height:190px;
+    position:relative;
+  }
+  .footer-note{
+    color:var(--muted);
+    font-size:11px;
+    text-align:right;
+    margin-top:4px;
+  }
+  @media (max-width:640px){
+    .rings-row{grid-template-columns:repeat(2,1fr);}
+    .charts-row{grid-template-columns:1fr;}
+  }
+</style>
+</head>
+<body>
+
+  <div class="header">
+    <h1>Trading Journal — Dashboard</h1>
+    <span id="rangeLabel"></span>
+  </div>
+
+  <div class="rings-row">
+    <div class="ring-card">
+      <div class="ring-wrap">
+        <canvas id="ringWinRate"></canvas>
+        <div class="ring-center"><div class="val" id="valWinRate">--%</div></div>
+      </div>
+      <div class="ring-label">Win Rate</div>
+    </div>
+    <div class="ring-card">
+      <div class="ring-wrap">
+        <canvas id="ringLossRate"></canvas>
+        <div class="ring-center"><div class="val" id="valLossRate">--%</div></div>
+      </div>
+      <div class="ring-label">Loss Rate</div>
+    </div>
+    <div class="ring-card">
+      <div class="ring-wrap">
+        <canvas id="ringAvgPnl"></canvas>
+        <div class="ring-center"><div class="val" id="valAvgPnl">--%</div></div>
+      </div>
+      <div class="ring-label">Avg PnL %</div>
+    </div>
+    <div class="ring-card">
+      <div class="ring-wrap">
+        <canvas id="ringTotal"></canvas>
+        <div class="ring-center"><div class="val" id="valTotal">--</div></div>
+      </div>
+      <div class="ring-label">Total Trades</div>
+    </div>
+  </div>
+
+  <div class="charts-row">
+    <div class="card">
+      <h3>Equity Curve (Cumulative PnL %)</h3>
+      <div class="chart-box"><canvas id="equityChart"></canvas></div>
+    </div>
+    <div class="card">
+      <h3>Win by Strategy</h3>
+      <div class="chart-box"><canvas id="strategyChart"></canvas></div>
+    </div>
+  </div>
+
+  <div class="footer-note">Static demo data — replace TRADES array with live export from Notion.</div>
+
+<script>
+// ---- DATA: mirrors the 9 sample rows seeded in the Notion database ----
+const TRADES = [
+  { pair:"TRUMP/USDT", outcome:"Win",  pnl:5.36,  date:"2026-12-01", strategy:"Strategy #1" },
+  { pair:"INJ/USDT",   outcome:"Win",  pnl:92.52, date:"2026-12-02", strategy:"Strategy #1" },
+  { pair:"XMR/USDT",   outcome:"Loss", pnl:-21.81,date:"2026-12-03", strategy:"Strategy #1" },
+  { pair:"ADA/USDT",   outcome:"Win",  pnl:3.8,   date:"2026-12-04", strategy:"Strategy #2" },
+  { pair:"XRP/USDT",   outcome:"Win",  pnl:5.9,   date:"2026-12-06", strategy:"Strategy #3" },
+  { pair:"ARB/USDT",   outcome:"Win",  pnl:49.56, date:"2026-12-07", strategy:"Strategy #1" },
+  { pair:"BTC/USDT",   outcome:"Loss", pnl:-8.4,  date:"2026-12-08", strategy:"Strategy #2" },
+  { pair:"DOT/USDT",   outcome:"Win",  pnl:62.81, date:"2026-12-09", strategy:"Strategy #1" },
+  { pair:"WIF/USDT",   outcome:"Win",  pnl:76.43, date:"2026-12-10", strategy:"Strategy #1" },
+];
+
+const wins = TRADES.filter(t=>t.outcome==="Win").length;
+const losses = TRADES.filter(t=>t.outcome==="Loss").length;
+const total = TRADES.length;
+const winRate = (wins/total*100);
+const lossRate = (losses/total*100);
+const avgPnl = TRADES.reduce((s,t)=>s+t.pnl,0)/total;
+
+document.getElementById("valWinRate").textContent = winRate.toFixed(0)+"%";
+document.getElementById("valLossRate").textContent = lossRate.toFixed(0)+"%";
+document.getElementById("valAvgPnl").textContent = avgPnl.toFixed(1)+"%";
+document.getElementById("valTotal").textContent = total;
+document.getElementById("rangeLabel").textContent =
+  TRADES[0].date + " – " + TRADES[TRADES.length-1].date;
+
+function ring(id, pct, color){
+  new Chart(document.getElementById(id), {
+    type:'doughnut',
+    data:{
+      datasets:[{
+        data:[pct, 100-pct],
+        backgroundColor:[color, '#1c1c20'],
+        borderWidth:0,
+        cutout:'78%'
+      }]
+    },
+    options:{
+      responsive:false,
+      animation:{animateRotate:true, duration:900},
+      plugins:{legend:{display:false}, tooltip:{enabled:false}}
+    }
+  });
+}
+
+ring('ringWinRate', winRate, getComputedStyle(document.documentElement).getPropertyValue('--green'));
+ring('ringLossRate', lossRate, getComputedStyle(document.documentElement).getPropertyValue('--red'));
+ring('ringAvgPnl', Math.min(Math.max(avgPnl,0),100), getComputedStyle(document.documentElement).getPropertyValue('--blue'));
+ring('ringTotal', 100, getComputedStyle(document.documentElement).getPropertyValue('--purple'));
+
+// Equity curve
+let cum = 0;
+const equityLabels = TRADES.map(t=>t.date.slice(5));
+const equityData = TRADES.map(t=>{ cum += t.pnl; return cum.toFixed(2); });
+
+new Chart(document.getElementById('equityChart'), {
+  type:'line',
+  data:{
+    labels:equityLabels,
+    datasets:[{
+      data:equityData,
+      borderColor:getComputedStyle(document.documentElement).getPropertyValue('--blue'),
+      backgroundColor:'rgba(79,140,255,0.12)',
+      fill:true,
+      tension:0.35,
+      pointRadius:3,
+      pointBackgroundColor:getComputedStyle(document.documentElement).getPropertyValue('--blue'),
+      borderWidth:2
+    }]
+  },
+  options:{
+    responsive:true,
+    maintainAspectRatio:false,
+    plugins:{legend:{display:false}},
+    scales:{
+      x:{ticks:{color:'#8a8a92',font:{size:10}}, grid:{color:'#1c1c20'}},
+      y:{ticks:{color:'#8a8a92',font:{size:10}}, grid:{color:'#1c1c20'}}
+    }
+  }
+});
+
+// Win by strategy (sum PnL grouped)
+const stratMap = {};
+TRADES.forEach(t=>{ stratMap[t.strategy] = (stratMap[t.strategy]||0) + t.pnl; });
+const stratLabels = Object.keys(stratMap);
+const stratData = Object.values(stratMap).map(v=>v.toFixed(1));
+
+new Chart(document.getElementById('strategyChart'), {
+  type:'bar',
+  data:{
+    labels:stratLabels,
+    datasets:[{
+      data:stratData,
+      backgroundColor:[
+        getComputedStyle(document.documentElement).getPropertyValue('--blue'),
+        getComputedStyle(document.documentElement).getPropertyValue('--purple'),
+        getComputedStyle(document.documentElement).getPropertyValue('--orange')
+      ],
+      borderRadius:6,
+      maxBarThickness:46
+    }]
+  },
+  options:{
+    responsive:true,
+    maintainAspectRatio:false,
+    plugins:{legend:{display:false}},
+    scales:{
+      x:{ticks:{color:'#8a8a92',font:{size:10}}, grid:{display:false}},
+      y:{ticks:{color:'#8a8a92',font:{size:10}}, grid:{color:'#1c1c20'}}
+    }
+  }
+});
+</script>
+</body>
+</html>
